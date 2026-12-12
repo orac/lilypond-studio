@@ -69,6 +69,8 @@ export class PdfViewerPanel {
 	private sourceKeys = new Set<string>();
 	private readonly disposables: vscode.Disposable[] = [];
 	private hoverDecorationType: vscode.TextEditorDecorationType | undefined;
+	/** The selection a click in this PDF is moving to, until its selection-change event has arrived. */
+	private pendingClick: { filePath: string; range: vscode.Range; timer: NodeJS.Timeout } | undefined;
 
 	/** Takes charge of `panel`, which must be showing nothing else, until the panel is disposed.
 	 *
@@ -95,6 +97,7 @@ export class PdfViewerPanel {
 	private dispose() {
 		PdfViewerPanel.all.delete(this);
 		this.clearHoverDecoration();
+		clearTimeout(this.pendingClick?.timer);
 		for (const disposable of this.disposables) {
 			disposable.dispose();
 		}
@@ -139,8 +142,19 @@ export class PdfViewerPanel {
 	/** Opens the source file a link in the PDF points to, with the linked item selected.
 	 *
 	 * An editor already showing the file is reused; otherwise it opens where the LilyPond source is being edited.
+	 *
+	 * The PDF stays where it is: until the new selection's own change event arrives, {@link syncSelection} ignores the selection changes this causes, such as the editor reporting where its cursor was before the click.
 	 */
 	private async handlePdfClick(target: TexteditTarget) {
+		clearTimeout(this.pendingClick?.timer);
+		this.pendingClick = {
+			filePath: target.filePath,
+			range: this.targetRange(target),
+			// No event comes if the selection was already there, so stop waiting for one eventually
+			timer: setTimeout(() => {
+				this.pendingClick = undefined;
+			}, 1000),
+		};
 		try {
 			const key = sourceFileKey(target.filePath);
 			// Reusing an open document matters on case-insensitive file systems, where the link may not spell the path the way VS Code does.
@@ -186,15 +200,29 @@ export class PdfViewerPanel {
 		this.hoverDecorationType = undefined;
 	}
 
-	/** Highlights the notation for `editor`'s selection, if this PDF has links into its file. */
+	/** Highlights the notation for `editor`'s selection, if this PDF has links into its file.
+	 *
+	 * While a click in this PDF is moving the selection, only the clicked item is highlighted, and without scrolling.
+	 */
 	private syncSelection(editor: vscode.TextEditor) {
 		const filePath = editor.document.uri.fsPath;
 		if (!this.sourceKeys.has(sourceFileKey(filePath))) {
 			return;
 		}
 		const { start, end } = editor.selection;
+		const click = this.pendingClick;
+		const isClickedSelection = click !== undefined && sourceFileKey(click.filePath) === sourceFileKey(filePath) && click.range.isEqual(editor.selection);
+		if (click && !isClickedSelection) {
+			log.debug(`Ignoring a selection change to ${start.line + 1}:${start.character} while a click in the PDF moves the cursor`);
+			return;
+		}
+		if (click) {
+			clearTimeout(click.timer);
+			this.pendingClick = undefined;
+		}
 		this.postMessage({
 			type: 'sync',
+			scroll: !isClickedSelection,
 			range: {
 				filePath,
 				startLine: start.line + 1,
