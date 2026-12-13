@@ -490,16 +490,20 @@ function linksInRange(links: TexteditLink[], range: SourceRange): TexteditLink[]
 /** Highlights the notation for a cursor or selection in a source file, replacing any previous highlight.
  *
  * A bare cursor highlights the nearest link on its line, briefly; a selection highlights every link in it until the selection changes. A file this PDF has no links into clears the highlight.
+ *
+ * @param scroll whether to bring the highlight into view when follow-cursor is on
  */
-function highlightRange(range: SourceRange) {
+function highlightRange(range: SourceRange, scroll: boolean) {
 	document.querySelectorAll('.highlight').forEach(el => el.remove());
 
 	const links = linksBySource.get(sourceFileKey(range.filePath)) ?? [];
 	const isCursor = range.startLine === range.endLine && range.startChar === range.endChar;
 	const matching = isCursor ? linksNearestPosition(links, range.startLine, range.startChar) : linksInRange(links, range);
+	const highlights: HTMLElement[] = [];
 
 	for (const { element: link } of matching) {
 		const highlight = document.createElement('div');
+		highlights.push(highlight);
 		highlight.className = 'highlight';
 		highlight.style.left = link.style.left;
 		highlight.style.top = link.style.top;
@@ -515,24 +519,29 @@ function highlightRange(range: SourceRange) {
 		}
 	}
 
-	if (followCursorCheckbox.checked) {
-		scrollIntoViewIfHidden(document.querySelector<HTMLElement>('.highlight'));
+	if (scroll && followCursorCheckbox.checked) {
+		scrollIntoViewIfHidden(highlights);
 	}
 }
 
-/** Scrolls the viewer to centre `element`, unless it's already wholly on screen.
+/** Scrolls the viewer to centre the one of `elements` nearest the view, unless one of them is already wholly on screen.
  *
- * Leaving visible notation where it is keeps the PDF still while you type, and when you click in it: point-and-click moves the cursor, which highlights what you clicked.
+ * Leaving visible notation where it is keeps the PDF still while you type, and when you click in it: point-and-click moves the cursor, which highlights what you clicked. Music engraved more than once, such as a variable used in several scores or a `\repeat unfold`, highlights every copy, so the copy you clicked must keep the view still even if an earlier copy is off screen.
  */
-function scrollIntoViewIfHidden(element: HTMLElement | null) {
-	if (!element) {
+function scrollIntoViewIfHidden(elements: HTMLElement[]) {
+	if (elements.length === 0) {
 		return;
 	}
-	const bounds = element.getBoundingClientRect();
-	const visible = container.getBoundingClientRect();
-	if (bounds.top < visible.top || bounds.bottom > visible.bottom || bounds.left < visible.left || bounds.right > visible.right) {
-		element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+	const view = container.getBoundingClientRect();
+	const isWhollyVisible = (bounds: DOMRect) => bounds.top >= view.top && bounds.bottom <= view.bottom && bounds.left >= view.left && bounds.right <= view.right;
+	const distanceFromView = (bounds: DOMRect) => Math.max(0, view.top - bounds.top, bounds.bottom - view.bottom);
+
+	const withBounds = elements.map(element => ({ element, bounds: element.getBoundingClientRect() }));
+	if (withBounds.some(({ bounds }) => isWhollyVisible(bounds))) {
+		return;
 	}
+	const nearest = withBounds.reduce((best, candidate) => distanceFromView(candidate.bounds) < distanceFromView(best.bounds) ? candidate : best);
+	nearest.element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
 }
 
 // Zoom functions
@@ -646,7 +655,7 @@ let lastSyncedRange: SourceRange | undefined;
 followCursorCheckbox.addEventListener('change', () => {
 	saveState();
 	if (followCursorCheckbox.checked && lastSyncedRange) {
-		highlightRange(lastSyncedRange);
+		highlightRange(lastSyncedRange, true);
 	}
 });
 
@@ -806,7 +815,7 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
 	switch (message.type) {
 		case 'sync':
 			lastSyncedRange = message.range;
-			highlightRange(message.range);
+			highlightRange(message.range, message.scroll);
 			break;
 		case 'reload':
 			// Save current state, unless a reload is already under way: the position it saved is the one to go back to

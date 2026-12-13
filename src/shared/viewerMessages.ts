@@ -24,5 +24,6 @@ export type ViewerMessage =
 
 /** Sent by `pdfViewer.ts` to the webview in `viewer.ts`. */
 export type HostMessage =
-	| { type: 'sync'; range: SourceRange }
+	/** The cursor or selection in a source file moved to `range`; `scroll` is false when the PDF must stay still, because the move came from clicking in it. */
+	| { type: 'sync'; range: SourceRange; scroll: boolean }
 	| { type: 'reload' };

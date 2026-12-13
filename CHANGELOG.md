@@ -5,6 +5,7 @@
 - The PDF preview no longer gets slower the longer you work. It kept every version of the PDF it had shown in memory, so after many engraves it could take 10 seconds or more to show the new one; now it lets each old one go once the new one is on screen.
 - The PDF preview shows a new engrave sooner: it draws the pages in view first, then each of the rest as you scroll near it.
 - More debug output in the log, timing each step from starting an engrave to showing the new PDF.
+- Clicking a note in the PDF preview no longer scrolls the preview away from it. It could jump to wherever the cursor had been in the source file before the click, or back to an earlier copy of music that's engraved more than once.
 
 ## [1.1.0] - 2026-11-21
 
