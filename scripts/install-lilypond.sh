@@ -48,7 +48,8 @@ curl --fail --location --show-error --silent --output "$scratch/$asset" "$url"
 echo "Unpacking $asset" >&2
 mkdir "$scratch/unpacked"
 case "$asset" in
-	*.zip) unzip -q "$scratch/$asset" -d "$scratch/unpacked" ;;
+	# Zips are only published for Windows, which ships a bsdtar that reads them. It needs its full path because Git Bash's GNU tar, which can't, comes first on PATH. Git Bash doesn't reliably provide unzip.
+	*.zip) "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -xf "$scratch/$asset" -C "$scratch/unpacked" ;;
 	*) tar -xzf "$scratch/$asset" -C "$scratch/unpacked" ;;
 esac
 
