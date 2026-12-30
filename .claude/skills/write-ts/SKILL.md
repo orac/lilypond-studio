@@ -6,7 +6,7 @@ Write readable, maintainable TypeScript code making best use of the type system.
 
 ## Code style
 - No line length limit. Wrap lines only to express structure: long argument lists, object/array literals, and between statements.
-- Spaces for indentation, never for alignment. No ASCII art, tables, or aligned `=` signs.
+- No ASCII art, tables, aligned `=` signs in definitions.
 - No banner comments to separate sections. Use `describe` blocks in tests, separate functions/classes/files instead.
 - Trailing commas in multi-line arrays and objects.
 - No `_` prefix/suffix on private members.
