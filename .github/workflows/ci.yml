@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         # Every version we support gets its own run, because what the tests read out of an installation changes between versions. Add one here to start testing against it.
         lilypond: ['2.24.3']
     env:

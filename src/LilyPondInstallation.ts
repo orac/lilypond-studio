@@ -42,6 +42,32 @@ export function parseFileVersion(document: vscode.TextDocument): string | null {
 /** Function type for running commands */
 type CommandRunner = (command: string, args: string[]) => Promise<string>;
 
+/** How to invoke an installation's convert-ly. */
+interface ConvertLyCommand {
+	readonly executable: string;
+
+	/** Arguments that must come before convert-ly's own. */
+	readonly leadingArgs: readonly string[];
+}
+
+/**
+ * Works out how to invoke the convert-ly that sits beside the `lilypond` executable.
+ *
+ * Windows releases ship it as a bare Python script, with an interpreter next to it to run it. Everywhere else `convert-ly` is itself executable and finds its own interpreter.
+ *
+ * @param binDir `.` if LilyPond is being looked up on PATH
+ */
+function convertLyCommandIn(binDir: string): ConvertLyCommand {
+	if (process.platform === 'win32') {
+		return {
+			executable: path.join(binDir, 'python.exe'),
+			leadingArgs: [path.join(binDir, 'convert-ly.py')],
+		};
+	}
+
+	return { executable: path.join(binDir, 'convert-ly'), leadingArgs: [] };
+}
+
 /**
  * The LilyPond executable path from configuration, falling back to a bare `lilypond` to be looked up on PATH.
  *
@@ -78,8 +104,7 @@ export class LilyPondInstallation {
 	// Instance state
 	private lilypondPath: string | null = null;
 	private lilypondVersion: string | null = null;
-	private pythonPath: string | null = null;
-	private convertLyPath: string | null = null;
+	private convertLyCommand: ConvertLyCommand | null = null;
 	private commandRunner: CommandRunner;
 
 	private constructor() {
@@ -204,8 +229,7 @@ export class LilyPondInstallation {
 		const instance = new LilyPondInstallation();
 		instance.lilypondVersion = config.version;
 		instance.lilypondPath = config.executablePath;
-		instance.pythonPath = 'mock-python';
-		instance.convertLyPath = 'mock-convert-ly';
+		instance.convertLyCommand = { executable: 'mock-convert-ly', leadingArgs: [] };
 		return instance;
 	}
 
@@ -236,7 +260,7 @@ export class LilyPondInstallation {
 	}
 
 	/**
-	 * Detects the LilyPond version and paths to python.exe and convert-ly.py
+	 * Detects the LilyPond version and how to run its convert-ly
 	 * @returns The detected version string or null if detection failed
 	 */
 	private async detectVersion(): Promise<string | null> {
@@ -254,18 +278,10 @@ export class LilyPondInstallation {
 
 		this.lilypondVersion = versionMatch[1];
 		this.lilypondPath = lilypondExePath;
-
-		// Determine paths to python.exe and convert-ly.py
-		// LilyPond executable is typically at: <install-dir>/bin/lilypond.exe
-		// python.exe is at: <install-dir>/bin/python.exe
-		// convert-ly.py is at: <install-dir>/bin/convert-ly.py
-		const binDir = path.dirname(lilypondExePath);
-		this.pythonPath = path.join(binDir, 'python.exe');
-		this.convertLyPath = path.join(binDir, 'convert-ly.py');
+		this.convertLyCommand = convertLyCommandIn(path.dirname(lilypondExePath));
 
 		log.info(`Detected LilyPond ${this.lilypondVersion} at ${this.lilypondPath}`);
-		log.debug(`Python path: ${this.pythonPath}`);
-		log.debug(`convert-ly path: ${this.convertLyPath}`);
+		log.debug(`convert-ly command: ${[this.convertLyCommand.executable, ...this.convertLyCommand.leadingArgs].join(' ')}`);
 
 		return this.lilypondVersion;
 	}
@@ -336,7 +352,7 @@ export class LilyPondInstallation {
 		const fileStream = fs.createReadStream(wordsFilePath, { encoding: 'utf-8' });
 		const rl = readline.createInterface({
 			input: fileStream,
-			crlfDelay: Infinity
+			crlfDelay: Infinity,
 		});
 
 		async function* generateWords() {
@@ -352,20 +368,24 @@ export class LilyPondInstallation {
 	}
 
 	/**
-	 * Runs convert-ly on a file
+	 * Runs convert-ly on a file, upgrading it in place
 	 * @param filePath Path to the .ly file to convert
 	 * @param outputChannel Optional output channel to write command output to
+	 * @throws Error if the installation hasn't been detected, or convert-ly can't be started or fails
 	 */
 	public async runConvertLy(filePath: string, outputChannel?: vscode.OutputChannel): Promise<void> {
-		if (!this.pythonPath || !this.convertLyPath) {
-			throw new Error('Python or convert-ly paths not available');
+		if (!this.convertLyCommand) {
+			throw new Error('convert-ly path not available');
 		}
 
+		const { executable, leadingArgs } = this.convertLyCommand;
+		const args = [...leadingArgs, '-e', '-c', filePath];
+
 		return new Promise((resolve, reject) => {
-			const process = cp.spawn(this.pythonPath!, [this.convertLyPath!, '-e', '-c', filePath]);
+			const process = cp.spawn(executable, args);
 
 			if (outputChannel) {
-				outputChannel.appendLine(`Running: ${this.pythonPath} ${this.convertLyPath} -e ${filePath}`);
+				outputChannel.appendLine(`Running: ${executable} ${args.join(' ')}`);
 				outputChannel.appendLine('');
 
 				process.stdout.on('data', (data) => {
