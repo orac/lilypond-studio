@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cuts a release: bumps the extension version, commits, and tags the tag CI watches for.
+// Cuts a release: bumps the extension version, dates the changelog's Unreleased section, commits, and tags the tag CI watches for.
 // Usage: npm run release -- <major|minor|patch|x.y.z> [--push] [--dry-run]
 
 import { execFileSync } from "node:child_process";
@@ -88,12 +88,26 @@ if (git(repoRoot, "tag", "--list", tag)) {
 	die(`tag ${tag} already exists`);
 }
 
+const changelogPath = path.join(repoRoot, "CHANGELOG.md");
+const changelog = readFileSync(changelogPath, "utf8");
+const [topHeader] = changelog.match(/^## .*$/m) ?? [];
+if (topHeader !== "## Unreleased") {
+	die(`the top section of CHANGELOG.md is "${topHeader}", not "## Unreleased"; describe the release there first`);
+}
+// The Swedish locale writes dates as yyyy-mm-dd. Unlike toISOString(), this gives the local date, not UTC's.
+const today = new Date().toLocaleDateString("sv-SE");
+const releaseHeader = `## [${version}] - ${today}`;
+
 console.log(`Releasing ${current} -> ${version}`);
 
 console.log("Bumping package.json");
 setJsonVersion(manifestPath, version);
 setJsonVersion(path.join(repoRoot, "package-lock.json"), version);
-run(repoRoot, "git", "commit", "-m", `Release ${version}`, "--", "package.json", "package-lock.json");
+console.log(`Heading the changelog section "${releaseHeader}"`);
+if (!dryRun) {
+	writeFileSync(changelogPath, changelog.replace(topHeader, releaseHeader));
+}
+run(repoRoot, "git", "commit", "-m", `Release ${version}`, "--", "package.json", "package-lock.json", "CHANGELOG.md");
 run(repoRoot, "git", "tag", "-a", tag, "-m", `Release ${version}`);
 
 if (push) {
