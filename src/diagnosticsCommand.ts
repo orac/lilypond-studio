@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
+import { findExecutable } from './findExecutable';
 import { log } from './log';
-import { LilyPondInstallation } from './LilyPondInstallation';
+import { getConfiguredExecutablePath, LilyPondInstallation } from './LilyPondInstallation';
 import { LilyPondLanguageClient } from './languageClient';
 import { configuredTaskDefinitions, resolveTaskOptions } from './taskDefinition';
 import { getLastEnsureOutputDirectoryFailure } from './outputPaths';
@@ -34,6 +35,19 @@ function describeFile(label: string, filePath: string | null | undefined): strin
 		return `${label}: not set`;
 	}
 	return `${label}: ${filePath} (${fs.existsSync(filePath) ? 'present' : 'MISSING'})`;
+}
+
+/** Describes where a command's executable was found, or why it wasn't.
+ *
+ * @param command A bare name to be looked up on PATH, or a path
+ */
+export function describeExecutable(label: string, command: string): string {
+	try {
+		const found = findExecutable(command);
+		return `${label}: ${command} (${found === command ? 'present' : `found at ${found}`})`;
+	} catch (error) {
+		return `${label}: ${command} (MISSING: ${error instanceof Error ? error.message : String(error)})`;
+	}
 }
 
 /** The lilypond executable a provided task would run, mirroring the fallback chain in `tasks.ts:createLilypondTask`. */
@@ -107,10 +121,10 @@ function collectDiagnostics(context: vscode.ExtensionContext, languageClient: Li
 
 	lines.push('');
 	lines.push('LilyPond installation');
+	lines.push(describeExecutable('Executable', getConfiguredExecutablePath()));
 	const installation = LilyPondInstallation.getInstance();
 	if (installation) {
 		lines.push(`Version: ${installation.getVersion() ?? 'unknown'}`);
-		lines.push(describeFile('Executable', installation.getExecutablePath()));
 		lines.push(describeFile('Words file', installation.getWordsFilePath()));
 	} else {
 		lines.push('Not detected. Completions and convert-ly are unavailable; navigation and syntax diagnostics still work.');
