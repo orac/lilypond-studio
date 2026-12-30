@@ -13,32 +13,70 @@ for (const install of requireInstalls()) {
 		this.timeout(60_000);
 
 		const config = () => vscode.workspace.getConfiguration('lilypondStudio');
+		const configureExecutablePath = (value: string | undefined) => config().update('executablePath', value, vscode.ConfigurationTarget.Global);
+		const originalPath = process.env.PATH ?? '';
 		let originalExecutablePath: string | undefined;
 		let scratchDir: string;
 
-		suiteSetup(async () => {
-			scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilypond-studio-convert-ly-'));
+		suiteSetup(() => {
 			originalExecutablePath = config().inspect<string>('executablePath')?.globalValue;
-			await config().update('executablePath', install.executablePath, vscode.ConfigurationTarget.Global);
+		});
+
+		setup(() => {
+			scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lilypond-studio-convert-ly-'));
 			LilyPondInstallation.resetForTesting();
 		});
 
-		suiteTeardown(async () => {
+		teardown(() => {
 			LilyPondInstallation.resetForTesting();
-			await config().update('executablePath', originalExecutablePath, vscode.ConfigurationTarget.Global);
+			process.env.PATH = originalPath;
 			fs.rmSync(scratchDir, { recursive: true, force: true });
 		});
 
-		test('upgrades a file to the installed version', async () => {
+		suiteTeardown(async () => {
+			await configureExecutablePath(originalExecutablePath);
+		});
+
+		/** Detects LilyPond from the current settings and PATH, and checks that the files shipped alongside it can be found and used. */
+		async function assertInstallationIsUsable(): Promise<void> {
 			const file = path.join(scratchDir, 'old score.ly');
 			fs.writeFileSync(file, '\\version "2.18.0"\n{ c\'4 }\n');
 
 			const installation = await LilyPondInstallation.ensureInitialized();
-			assert.ok(installation, `Should detect the installation at ${install.executablePath}`);
+			assert.ok(installation, 'Should detect the installation');
 			await installation.runConvertLy(file);
 
 			const upgraded = fs.readFileSync(file, 'utf-8');
 			assert.ok(upgraded.includes(`\\version "${install.version}"`), `Should be upgraded to ${install.version}, got: ${upgraded}`);
+
+			const wordsFile = installation.getWordsFilePath();
+			assert.ok(wordsFile && fs.existsSync(wordsFile), `Should find the installation's word list, looked at ${wordsFile}`);
+		}
+
+		test('upgrades a file when the executable path is configured', async () => {
+			await configureExecutablePath(install.executablePath);
+			await assertInstallationIsUsable();
+		});
+
+		test('upgrades a file when LilyPond is found on PATH', async () => {
+			await configureExecutablePath(undefined);
+			process.env.PATH = path.dirname(install.executablePath) + path.delimiter + originalPath;
+			await assertInstallationIsUsable();
+		});
+
+		test('upgrades a file when PATH holds only a symlink to LilyPond', async function () {
+			if (process.platform === 'win32') {
+				// Creating a symlink needs elevation or developer mode.
+				this.skip();
+			}
+
+			const linkDir = path.join(scratchDir, 'bin');
+			fs.mkdirSync(linkDir);
+			fs.symlinkSync(install.executablePath, path.join(linkDir, 'lilypond'));
+
+			await configureExecutablePath(undefined);
+			process.env.PATH = linkDir + path.delimiter + originalPath;
+			await assertInstallationIsUsable();
 		});
 	});
 }

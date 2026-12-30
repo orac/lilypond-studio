@@ -3,6 +3,7 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as readline from 'readline';
 import * as path from 'path';
+import { findExecutable } from './findExecutable';
 import { log } from './log';
 
 /**
@@ -54,8 +55,6 @@ interface ConvertLyCommand {
  * Works out how to invoke the convert-ly that sits beside the `lilypond` executable.
  *
  * Windows releases ship it as a bare Python script, with an interpreter next to it to run it. Everywhere else `convert-ly` is itself executable and finds its own interpreter.
- *
- * @param binDir `.` if LilyPond is being looked up on PATH
  */
 function convertLyCommandIn(binDir: string): ConvertLyCommand {
 	if (process.platform === 'win32') {
@@ -102,7 +101,10 @@ export class LilyPondInstallation {
 	public static readonly onDidBecomeReady: vscode.Event<LilyPondInstallation> = LilyPondInstallation._onDidBecomeReady.event;
 
 	// Instance state
+
+	/** Where the `lilypond` binary really is, with any PATH lookup done and symlinks followed, so the rest of the installation can be found relative to it. */
 	private lilypondPath: string | null = null;
+
 	private lilypondVersion: string | null = null;
 	private convertLyCommand: ConvertLyCommand | null = null;
 	private commandRunner: CommandRunner;
@@ -262,9 +264,10 @@ export class LilyPondInstallation {
 	/**
 	 * Detects the LilyPond version and how to run its convert-ly
 	 * @returns The detected version string or null if detection failed
+	 * @throws Error if LilyPond can't be found or run
 	 */
 	private async detectVersion(): Promise<string | null> {
-		const lilypondExePath = this.getExecutablePath();
+		const lilypondExePath = findExecutable(this.getExecutablePath());
 
 		// Run lilypond --version
 		const versionOutput = await this.commandRunner(lilypondExePath, ['--version']);
@@ -277,8 +280,8 @@ export class LilyPondInstallation {
 		}
 
 		this.lilypondVersion = versionMatch[1];
-		this.lilypondPath = lilypondExePath;
-		this.convertLyCommand = convertLyCommandIn(path.dirname(lilypondExePath));
+		this.lilypondPath = fs.realpathSync(lilypondExePath);
+		this.convertLyCommand = convertLyCommandIn(path.dirname(this.lilypondPath));
 
 		log.info(`Detected LilyPond ${this.lilypondVersion} at ${this.lilypondPath}`);
 		log.debug(`convert-ly command: ${[this.convertLyCommand.executable, ...this.convertLyCommand.leadingArgs].join(' ')}`);

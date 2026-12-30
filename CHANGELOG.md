@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Upgrading a file with `convert-ly` works on Linux and macOS. It was looking for the Python interpreter that only LilyPond's Windows releases put beside `lilypond`.
+- You no longer need to set `lilypondStudio.executablePath` if `lilypond` is on your `PATH`. Before, the extension could engrave with it, but not find the files installed alongside, so `convert-ly` could fail and completions could be missing. It also follows symlinks to `lilypond`, such as the ones Homebrew makes.
 - The PDF preview no longer gets slower the longer you work. It kept every version of the PDF it had shown in memory, so after many engraves it could take 10 seconds or more to show the new one; now it lets each old one go once the new one is on screen.
 - The PDF preview shows a new engrave sooner: it draws the pages in view first, then each of the rest as you scroll near it.
 - More debug output in the log, timing each step from starting an engrave to showing the new PDF.
