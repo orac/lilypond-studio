@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [1.2.0] - 2026-12-30
 
 - Upgrading a file with `convert-ly` works on Linux and macOS. It was looking for the Python interpreter that only LilyPond's Windows releases put beside `lilypond`.
 - You no longer need to set `lilypondStudio.executablePath` if `lilypond` is on your `PATH`. Before, the extension could engrave with it, but not find the files installed alongside, so `convert-ly` could fail and completions could be missing. It also follows symlinks to `lilypond`, such as the ones Homebrew makes.
