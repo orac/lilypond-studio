@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [1.2.1] - 2027-01-01
 
 Patch release to update to vsce's new release process.
 
