@@ -6,6 +6,8 @@ out/**
 node_modules/**
 src/**
 tests/**
+scripts/**
+target/**
 # The language server's source tree, and its build directory in particular, must stay out of the package: only the one compiled binary that the release workflow copies into server/ belongs there.
 ly-lsp/**
 .gitignore
@@ -15,6 +17,7 @@ ly-lsp/**
 .oxlintrc.json
 CLAUDE.md
 CONTRIBUTING.md
+TESTING.md
 esbuild.js
 vsc-extension-quickstart.md
 **/tsconfig.json

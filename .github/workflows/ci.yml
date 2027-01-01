@@ -139,6 +139,10 @@ jobs:
     needs: [release]
     runs-on: ubuntu-latest
     environment: marketplace
+    permissions:
+      contents: read
+      # Lets vsce request the OIDC tokens that Trusted Publishing exchanges for Marketplace credentials.
+      id-token: write
     steps:
       - uses: actions/checkout@v5
 
@@ -153,9 +157,5 @@ jobs:
         with:
           path: packages
           merge-multiple: true
-
-      # One invocation for every target, so the Marketplace never shows the new version for some platforms and not others. Each vsix carries its own target in the manifest.
       - name: Publish to the Visual Studio Marketplace
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce publish --packagePath packages/*.vsix
+        run: npx @vscode/vsce publish --oidc --packagePath packages/*.vsix
